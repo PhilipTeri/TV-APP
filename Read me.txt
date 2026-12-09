@@ -8,8 +8,9 @@ WINDOWS (this laptop) - open the "Windows" folder
   Remove PBTV Helper.bat    Turns the helper off.
 
 MAC - open the "Mac" folder
-  PBTV for Mac.zip          Copy this zip to the Mac, unzip it there, and follow
-                            the "Read me" inside. (Don't unzip it on Windows.)
+  From GitHub: download the repo on the Mac (Code -> Download ZIP), unzip it,
+  and follow "Read me (Mac).txt" in the Mac folder.
+  Or: copy "PBTV for Mac.zip" to the Mac and unzip it there (not on Windows).
 
 PBTV app files
   The app itself, shared by everything above. Don't move or rename this folder:

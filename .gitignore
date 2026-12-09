@@ -1,0 +1,11 @@
+# downloaded packages (reinstalled with npm install)
+node_modules/
+# built LG TV packages
+dist/
+*.ipk
+# zips and other copies
+*.zip
+# Windows / Mac clutter
+Thumbs.db
+desktop.ini
+.DS_Store

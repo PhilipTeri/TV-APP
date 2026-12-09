@@ -1,0 +1,17 @@
+{
+  "name": "marquee",
+  "version": "1.0.0",
+  "description": "PBTV: a Netflix-style IPTV app for the browser and LG webOS TVs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "package:lg": "node scripts/build.mjs && ares-package app -o dist"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "@webos-tools/cli": "^3.2.6",
+    "esbuild": "^0.28.2",
+    "hls.js": "^1.7.5",
+    "mpegts.js": "^1.8.2"
+  },
+  "type": "commonjs"
+}

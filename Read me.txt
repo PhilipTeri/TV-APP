@@ -1,0 +1,16 @@
+PBTV
+====
+
+WINDOWS (this laptop) - open the "Windows" folder
+  Open PBTV.bat             Opens PBTV in Edge. This is the one you use to watch.
+  Install PBTV Helper.bat   One-time setup so movies (MKV) and live channels play.
+                            Run it again if movies or live TV ever stop working.
+  Remove PBTV Helper.bat    Turns the helper off.
+
+MAC - open the "Mac" folder
+  PBTV for Mac.zip          Copy this zip to the Mac, unzip it there, and follow
+                            the "Read me" inside. (Don't unzip it on Windows.)
+
+PBTV app files
+  The app itself, shared by everything above. Don't move or rename this folder:
+  the helper starts from it when Windows starts.

@@ -1,0 +1,211 @@
+import { App } from './state.js';
+import { Store, IDB } from './store.js';
+import { makeSource, XtreamSource, xtreamFromUrl, sigOf } from './sources.js';
+import { buildLibrary, ENGLISH, titleKey } from './library.js';
+import { Nav } from './nav.js';
+import { keyName } from './keys.js';
+import { SCALE, friendly, h } from './util.js';
+import { Loading, toggleFavFor, toast, ICON, hideItem } from './ui.js';
+import { showMain, openSetup, goBack } from './views.js';
+
+const CACHE_MS = 12 * 3600 * 1000; // re-download the library at most twice a day
+
+App.settings = Object.assign({ liveFormat: 'm3u8' }, Store.get('settings', {}));
+App.saveSettings = () => Store.set('settings', App.settings);
+App.hidden = Object.assign({ tags: [], cats: [] }, Store.get('hidden', {}));
+// Build the library; any language seen for the first time starts switched off
+// unless it's English-speaking (or untagged). Never hides everything.
+function buildWithDefaults(raw) {
+  // genres learned from movie details earlier
+  const known = Store.get('genres', {});
+  (raw.movies || []).forEach(m => { if (!m.genre && known[m.id]) m.genre = known[m.id]; });
+  const H = App.hidden;
+  H.known = H.known || [];
+  let lib = buildLibrary(raw, H);
+  const fresh = Object.keys(lib.tags).filter(t => H.known.indexOf(t) < 0);
+  if (!fresh.length) return lib;
+  fresh.forEach(t => H.known.push(t));
+  const off = fresh.filter(t => t !== '_' && ENGLISH.indexOf(t) < 0 && H.tags.indexOf(t) < 0);
+  if (off.length) {
+    H.tags = H.tags.concat(off);
+    const next = buildLibrary(raw, H);
+    if (next.live.length + next.movies.length + next.series.length) lib = next;
+    else H.tags = H.tags.filter(t => off.indexOf(t) < 0); // provider has no English: keep everything
+  }
+  Store.set('hidden', H);
+  return lib;
+}
+
+App.applyFilters = () => {
+  Store.set('hidden', App.hidden);
+  App.lib = buildLibrary(App.raw, App.hidden);
+  App.dirty = true;
+};
+
+App.connect = function (src) {
+  Loading.show('Connecting…');
+  const progress = m => Loading.show(m);
+  let chain = Promise.resolve(null);
+  // An M3U link of the form .../get.php?username=..&password=.. is really an Xtream account:
+  // use the Xtream API instead for posters, plots, episodes and the TV guide.
+  const x = src.kind === 'm3u' ? xtreamFromUrl(src.url) : null;
+  if (x) {
+    chain = new XtreamSource(x).load(progress).then(raw => {
+      src = { kind: 'xtream', server: x.server, user: x.user, pass: x.pass };
+      return raw;
+    }, () => null);
+  }
+  return chain.then(raw => raw || makeSource(src).load(progress)).then(raw => {
+    if (!raw.live.length && !raw.movies.length && !raw.series.length) throw new Error('Connected, but the playlist has no channels or videos in it.');
+    App.src = src;
+    App.source = makeSource(src);
+    App.raw = raw;
+    App.lib = buildWithDefaults(raw);
+    Store.set('source', src);
+    IDB.set('lib', { sig: sigOf(src), t: Date.now(), raw: raw });
+    Loading.hide();
+    showMain('home');
+    if (App.hidden.tags.length && !Store.get('langTip', false)) {
+      Store.set('langTip', true);
+      setTimeout(() => toast('Showing English channels. Add more in Settings \u2192 Languages'), 1500);
+    }
+    return true;
+  }, e => { Loading.hide(); throw e; });
+};
+
+function scaleApp() {
+  const app = document.getElementById('app');
+  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1;
+  SCALE.v = s;
+  app.style.transform = 'scale(' + s + ')';
+  app.style.left = Math.round((window.innerWidth - 1920 * s) / 2) + 'px';
+  app.style.top = Math.round((window.innerHeight - 1080 * s) / 2) + 'px';
+}
+
+function bindInput() {
+  let enterTimer = null, enterHeld = false;
+
+  document.addEventListener('keydown', e => {
+    const ae = document.activeElement;
+    const k = keyName(e);
+    // While typing in a text field the TV keyboard is up: only intercept what leaves the field
+    if (ae && ae.tagName === 'INPUT') {
+      if (k === 'up' || k === 'down') { e.preventDefault(); ae.blur(); Nav.move(k); }
+      else if (k === 'enter') { e.preventDefault(); ae.blur(); Nav.move('down'); }
+      else if (k === 'back') { e.preventDefault(); ae.blur(); }
+      return;
+    }
+    const top = Nav.root();
+    if (!k) {
+      if (top && top._type && e.key && e.key.length === 1 && /[\w ]/.test(e.key)) { e.preventDefault(); top._type(e.key); }
+      return;
+    }
+    e.preventDefault();
+    if (top && top._key && top._key(k, e)) return;
+    switch (k) {
+      case 'left': case 'right': case 'up': case 'down': Nav.move(k); break;
+      case 'enter': {
+        if (e.repeat || enterTimer || enterHeld) return;
+        const cur = Nav.cur;
+        // hold OK on a title/channel = add to My List
+        if (cur && cur._item && top && top.contains(cur)) {
+          enterTimer = setTimeout(() => { enterTimer = null; enterHeld = true; toggleFavFor(cur._item); }, 650);
+        } else Nav.activate();
+        break;
+      }
+      case 'back': case 'del': goBack(); break;
+      // CH+/CH- (Page Up/Down on a keyboard): jump through long lists
+      case 'chup': case 'chdown': for (let i = 0; i < 8; i++) if (!Nav.move(k === 'chup' ? 'up' : 'down')) break; break;
+      case 'red': if (Nav.cur && Nav.cur._item) toggleFavFor(Nav.cur._item); break;
+      case 'yellow': if (Nav.cur && Nav.cur._item) hideItem(Nav.cur._item); break;
+    }
+  });
+  document.addEventListener('keyup', e => {
+    if (keyName(e) !== 'enter') return;
+    if (enterTimer) { clearTimeout(enterTimer); enterTimer = null; Nav.activate(); }
+    enterHeld = false;
+  });
+
+  // LG Magic Remote pointer: hover focuses, click activates, wheel scrolls
+  document.addEventListener('mouseover', e => {
+    const t = e.target.closest ? e.target.closest('[data-f]') : null;
+    const r = Nav.root();
+    if (t && r && r.contains(t) && t !== Nav.cur) Nav.focus(t, { scroll: false });
+  });
+  document.addEventListener('click', e => {
+    const t = e.target.closest ? e.target.closest('[data-f]') : null;
+    const r = Nav.root();
+    if (t && r && r.contains(t)) { Nav.focus(t, { scroll: false }); Nav.activate(); }
+    else if (r && r._click) r._click(e);
+  });
+  // dragging a list's scroll bar: arrows then continue from what's on screen
+  document.addEventListener('mousedown', e => {
+    const ws = e.target.closest && e.target.closest('[data-wheel]');
+    if (ws) ws._manual = true;
+  });
+  let wheelT = 0;
+  document.addEventListener('wheel', e => {
+    // lists with a real scroll bar scroll natively
+    const ws = e.target.closest && e.target.closest('[data-wheel]');
+    if (ws) { ws._manual = true; return; }
+    // sideways swipe / shift+wheel over a row scrolls that row
+    const tr = e.target.closest && e.target.closest('.track');
+    if (tr && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
+      if (e.shiftKey && !e.deltaX) tr.scrollLeft += e.deltaY;
+      return;
+    }
+    const now = Date.now();
+    if (now - wheelT < 180) return;
+    wheelT = now;
+    const r = Nav.root();
+    if (r && r._key && r._key(e.deltaY > 0 ? 'down' : 'up', e)) return;
+    Nav.move(e.deltaY > 0 ? 'down' : 'up');
+  }, { passive: true });
+}
+
+// Clickable Back button, top-left, on every screen except Home
+function setupBackButton() {
+  const back = h('div', { class: 'back-btn', html: ICON.back + '<span>Back</span>' });
+  back.addEventListener('click', e => { e.stopPropagation(); goBack(); });
+  document.getElementById('app').appendChild(back);
+  Nav.onChange = () => {
+    const top = Nav.root();
+    back.classList.toggle('show', Nav.layers.length > 1);
+    document.body.classList.toggle('in-player', !!(top && top.classList.contains('player')));
+  };
+}
+
+// Troubleshooting from the F12 console: IPTVdebug.find('rob a bank')
+window.IPTVdebug = {
+  find(q) {
+    q = String(q || '').toLowerCase();
+    const rows = (App.raw.movies || []).concat(App.raw.series || []).filter(it => String(it.name).toLowerCase().indexOf(q) >= 0)
+      .map(it => ({ name: it.name, year: it.year || '', category: it.catName, key: titleKey(it.name), hidden: !!it._hide, mergedInto: it._dupOf ? it._dupOf.name : '' }));
+    console.table(rows);
+    return rows.length + ' match(es)';
+  }
+};
+
+function boot() {
+  scaleApp();
+  setupBackButton();
+  window.addEventListener('resize', scaleApp);
+  bindInput();
+  const src = Store.get('source', null);
+  if (!src) { openSetup(true); return; }
+  IDB.get('lib').then(cached => {
+    if (cached && cached.raw && cached.sig === sigOf(src) && Date.now() - cached.t < CACHE_MS) {
+      App.src = src;
+      App.source = makeSource(src);
+      App.raw = cached.raw;
+      App.lib = buildWithDefaults(cached.raw);
+      showMain('home');
+      return;
+    }
+    App.src = src;
+    App.connect(src).catch(e => openSetup(true, friendly(e)));
+  });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else boot();

@@ -94,6 +94,13 @@ function scaleApp() {
 }
 
 function bindInput() {
+  // Fire TV / Android TV app: open the on-screen keyboard whenever a text box is selected
+  document.addEventListener('focusin', e => {
+    const t = e.target;
+    if (t && t.tagName === 'INPUT' && window.PBTVNative && window.PBTVNative.showKeyboard) {
+      try { window.PBTVNative.showKeyboard(); } catch (err) { }
+    }
+  });
   let enterTimer = null, enterHeld = false;
 
   document.addEventListener('keydown', e => {

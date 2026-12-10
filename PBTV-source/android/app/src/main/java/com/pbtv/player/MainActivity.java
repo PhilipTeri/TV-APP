@@ -1,12 +1,14 @@
 package com.pbtv.player;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -85,6 +87,16 @@ public class MainActivity extends Activity {
         public double screenHeight() {
             float d = getResources().getDisplayMetrics().density;
             return web.getHeight() > 0 ? web.getHeight() / d : getResources().getDisplayMetrics().heightPixels / d;
+        }
+
+        // a text box was selected: bring up the Fire TV / Android TV on-screen keyboard
+        @JavascriptInterface
+        public void showKeyboard() {
+            runOnUiThread(() -> {
+                web.requestFocus();
+                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);
+            });
         }
 
         @JavascriptInterface

@@ -14,4 +14,4 @@ MAC - open the "Mac" folder
 
 PBTV-source
   The app itself, shared by everything above. Don't move or rename this folder:
-  the helper starts from it when Windows starts..
+  the helper starts from it when Windows starts...

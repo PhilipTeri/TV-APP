@@ -93,6 +93,10 @@ function scaleApp() {
   app.style.top = Math.round((hh - 1080 * s) / 2) + 'px';
 }
 
+function hideKeyboard() {
+  try { if (window.PBTVNative && window.PBTVNative.hideKeyboard) window.PBTVNative.hideKeyboard(); } catch (e) { }
+}
+
 function bindInput() {
   // Fire TV / Android TV app: open the on-screen keyboard whenever a text box is selected
   document.addEventListener('focusin', e => {
@@ -101,12 +105,8 @@ function bindInput() {
       try { window.PBTVNative.showKeyboard(); } catch (err) { }
     }
   });
-  document.addEventListener('focusout', e => {
-    const t = e.target;
-    if (t && t.tagName === 'INPUT' && window.PBTVNative && window.PBTVNative.hideKeyboard) {
-      try { window.PBTVNative.hideKeyboard(); } catch (err) { }
-    }
-  });
+  // (the keyboard is put away only when you move off the box or press Back: see below.
+  //  Not on every focus change, because opening the TV keyboard itself briefly takes focus.)
   let enterTimer = null, enterHeld = false;
 
   document.addEventListener('keydown', e => {
@@ -114,9 +114,9 @@ function bindInput() {
     const k = keyName(e);
     // While typing in a text field the TV keyboard is up: only intercept what leaves the field
     if (ae && ae.tagName === 'INPUT') {
-      if (k === 'up' || k === 'down') { e.preventDefault(); ae.blur(); Nav.move(k); }
-      else if (k === 'enter') { e.preventDefault(); ae.blur(); Nav.move('down'); }
-      else if (k === 'back') { e.preventDefault(); ae.blur(); }
+      if (k === 'up' || k === 'down') { e.preventDefault(); ae.blur(); hideKeyboard(); Nav.move(k); }
+      else if (k === 'enter') { e.preventDefault(); ae.blur(); hideKeyboard(); Nav.move('down'); }
+      else if (k === 'back') { e.preventDefault(); ae.blur(); hideKeyboard(); }
       return;
     }
     const top = Nav.root();

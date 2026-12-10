@@ -129,6 +129,8 @@ function bindInput() {
     // While typing in a text field the TV keyboard is up: only intercept what leaves the field
     if (ae && ae.tagName === 'INPUT') {
       if (k === 'up' || k === 'down') { e.preventDefault(); ae.blur(); hideKeyboard(); Nav.move(k); }
+      // Fire TV / Android TV app: typing happens in a pop-up, so left/right always move between buttons
+      else if ((k === 'left' || k === 'right') && window.PBTVNative) { e.preventDefault(); ae.blur(); Nav.move(k); }
       else if (k === 'enter') { e.preventDefault(); ae.blur(); hideKeyboard(); Nav.move('down'); }
       else if (k === 'back') { e.preventDefault(); ae.blur(); hideKeyboard(); }
       return;

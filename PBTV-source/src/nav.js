@@ -58,7 +58,7 @@ export const Nav = {
     el.style.visibility = '';
     this.layers.push(el);
     // hide what's underneath once the new layer is painted (saves GPU on the TV)
-    if (prev) setTimeout(() => { if (this.layers.indexOf(prev) >= 0 && this.root() !== prev) prev.style.visibility = 'hidden'; }, 80);
+    if (prev && !el.hasAttribute('data-overlay')) setTimeout(() => { if (this.layers.indexOf(prev) >= 0 && this.root() !== prev) prev.style.visibility = 'hidden'; }, 80);
     if (focusEl) this.focus(focusEl); else this.focusFirst();
     if (this.onChange) this.onChange();
   },

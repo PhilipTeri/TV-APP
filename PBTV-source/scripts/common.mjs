@@ -12,5 +12,7 @@ export const buildOptions = {
   target: 'chrome53',
   charset: 'ascii',
   outfile: 'app/js/app.js',
-  logLevel: 'info'
+  logLevel: 'info',
+  // the date this version was built, shown in Settings
+  define: { __PBTV_BUILT__: JSON.stringify(new Date().toISOString().slice(0, 10)) }
 };

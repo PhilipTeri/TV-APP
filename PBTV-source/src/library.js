@@ -181,12 +181,27 @@ export function langTag(name) {
   return '';
 }
 
+// Per-title results that only depend on the name (and plot) are worked out once and kept on the
+// title itself, so rebuilding the library (start-up, hide/unhide, filters) doesn't redo slow text checks.
+// They're saved with the cached library, so the next start-up skips them too.
+function memo(it) {
+  let m = it._c;
+  if (!m || m.n !== it.name) m = it._c = { n: it.name };
+  return m;
+}
+export function keyOf(it) { const m = memo(it); if (m.tk === undefined) m.tk = titleKey(it.name); return m.tk; }
+function nameLangOf(it) { const m = memo(it); if (m.nl === undefined) m.nl = scriptTag(it.name) || dubTag(it.name) || ''; return m.nl; }
+function itemLangOf(it) { const m = memo(it), pl = (it.plot || '').length; if (m.il === undefined || m.pl !== pl) { m.il = itemLang(it); m.pl = pl; } return m.il; }
+function adultNameOf(it) { const m = memo(it); if (m.an === undefined) m.an = isAdult(it.name) ? 1 : 0; return !!m.an; }
+function qualityOfItem(it) { const m = memo(it); if (m.q === undefined) m.q = qualityOf(it.name); return m.q; }
+function nameTagOf(it) { const m = memo(it); if (m.nt === undefined) m.nt = nameTag(it.name) || ''; return m.nt; }
+
 function groupVersions(list, prefer4k) {
   const groups = {};
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
     if (it._hide) continue;
-    const k = titleKey(it.name);
+    const k = keyOf(it);
     if (!k) continue;
     (groups[k] = groups[k] || []).push(it);
   }
@@ -200,7 +215,7 @@ function groupVersions(list, prefer4k) {
     const sets = years.length > 1 ? years.map(y => byYear[y]) : [g]; // undated copies join a single dated group
     sets.forEach(set => {
       if (set.length < 2) return;
-      set.forEach(it => { it._q = qualityOf(it.name); it._en = !it._lang || it._lang === '_' || ENGLISH.indexOf(it._lang) >= 0 ? 1 : 0; });
+      set.forEach(it => { it._q = qualityOfItem(it); it._en = !it._lang || it._lang === '_' || ENGLISH.indexOf(it._lang) >= 0 ? 1 : 0; });
       set.sort((a, b) => (b._en - a._en) || (b._q - a._q)); // English copies first, then best quality
       let main = set[0];
       if (!prefer4k) for (let i = 0; i < set.length; i++) if (set[i]._q < 4 && set[i]._en >= main._en) { main = set[i]; break; }
@@ -234,7 +249,7 @@ function majorityTag(items) {
   const count = {};
   let best = '', bestN = 0;
   for (let i = 0; i < n; i++) {
-    const t = nameTag(items[i].name);
+    const t = nameTagOf(items[i]);
     if (!t) continue;
     count[t] = (count[t] || 0) + 1;
     if (count[t] > bestN) { bestN = count[t]; best = t; }
@@ -367,15 +382,15 @@ export function buildLibrary(raw, hidden) {
       for (let i = 0; i < c.items.length; i++) {
         const it = c.items[i];
         // a title written in another alphabet counts as that language, whatever its category says
-        const tag = scriptTag(it.name) || dubTag(it.name) || (c.tag === '_' || ENGLISH.indexOf(c.tag) >= 0 ? itemLang(it) : '') || c.tag;
+        const tag = nameLangOf(it) || (c.tag === '_' || ENGLISH.indexOf(c.tag) >= 0 ? itemLangOf(it) : '') || c.tag;
         const tally = lib.tags[tag] || (lib.tags[tag] = { live: 0, movie: 0, series: 0 });
         tally[type]++;
         it.catName = c.name;
         it._lang = tag;
         const blocked = c.langOff || !!hCats[c.key] || !!hTags[tag] ||
-          !!hItems[it.key] || (type !== 'live' && !!hTitles[it.type + '|' + titleKey(it.name)]);
+          !!hItems[it.key] || (type !== 'live' && !!hTitles[it.type + '|' + keyOf(it)]);
         const isDoc = DOCUMENTARY.test(String(it.genre || '') + ' ' + it.name);
-        const adult = !isDoc && (c.adult || (!notAdult[type + ':' + c.id] && (it.adultFlag || isAdult(it.name))));
+        const adult = !isDoc && (c.adult || (!notAdult[type + ':' + c.id] && (it.adultFlag || adultNameOf(it))));
         it._adult = adult && !blocked;   // shown in the 18+ section
         it._hide = blocked || adult;
         it._dupOf = null; it.versions = null;

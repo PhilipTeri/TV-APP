@@ -1,12 +1,12 @@
-import { h, clear, fmtTime, debounce, initials, gradFor, glow, norm, friendly, host } from './util.js';
+import { h, clear, fmtTime, debounce, initials, gradFor, glow, norm, friendly, host, getScale } from './util.js';
 import { Nav } from './nav.js';
 import { App } from './state.js';
 import { User, Adult, Store } from './store.js';
 import { Player } from './player.js';
 import { LANG_NAMES, ENGLISH, QUALITY_LABEL, qualityOf, yearOf } from './library.js';
-import { topRated, VOD_ORDER } from './genres.js';
+import { topRated, VOD_ORDER, genreOfCategory } from './genres.js';
 import { hideItem, unhideItem , CAN_FULLSCREEN, toggleFullscreen, fsButton } from './ui.js';
-import { ICON, toast, art, img, bar, metaBits, displayTitle, epLabel, renderEpg, toggleFavFor } from './ui.js';
+import { ICON, toast, art, img, bar, metaBits, displayTitle, epLabel, renderEpg, toggleFavFor, Loading } from './ui.js';
 
 /* =========================================================== cards */
 
@@ -215,6 +215,24 @@ export function homeHiddenGenres() {
   if (!App.hidden.homeGenres) App.hidden.homeGenres = ['Horror'];
   return App.hidden.homeGenres;
 }
+// genres that are off: switched off in Settings -> Genres, or a hidden category that is just
+// that genre ("EN | Horror", "Anime") -- hiding it takes the genre away too
+function genresFromHiddenCats() {
+  const out = {}, H = App.hidden, A = (App.lib && App.lib.allCats) || {};
+  const hid = {};
+  (H.cats || []).forEach(k => { hid[k] = 1; });
+  ['movie', 'series'].forEach(t => (A[t] || []).forEach(c => {
+    if (!hid[c.key]) return;
+    const g = genreOfCategory(c.name);
+    if (g) out[g] = 1;
+  }));
+  return out;
+}
+function genresOff() {
+  const off = genresFromHiddenCats();
+  homeHiddenGenres().forEach(g => { off[g] = 1; });
+  return off;
+}
 function genreRows(type, suffix) {
   return (App.lib.genres[type] || []).map(g => ({
     title: suffix && g.name.indexOf('More ') !== 0 ? g.name + ' ' + suffix : g.name,
@@ -285,16 +303,18 @@ function buildRows(tab) {
   const vis = a => a.filter(i => !i._hide);
   const favs = vis(User.favList(L));
   const favVod = favs.filter(i => i.type !== 'live'), favLive = favs.filter(i => i.type === 'live');
-  if (tab === 'home') {
-    // genres you've switched off for Home (Settings -> Genres on Home), Horror by default
-    const off = {};
-    homeHiddenGenres().forEach(g => { off[g] = 1; });
-    const ok = it => !it._genres || !it._genres.some(g => off[g]);
-    const homePush = push;
+  // genres you've switched off (Settings -> Genres; Horror by default) stay off Home, Movies and Series
+  const off = genresOff();
+  const ok = it => !it._genres || !it._genres.some(g => off[g]);
+  const genreOn = r => !off[r.title.replace(/ (Movies|Series)$/, '')];
+  if (tab === 'home' || tab === 'movies' || tab === 'series') {
+    const plainPush = push;
     push = (title, items, kind, extra) => {
       if (extra && extra.pool) extra.pool = extra.pool.filter(ok);
-      homePush(title, items && !(extra && extra.pinned) ? items.filter(ok) : items, kind, extra);
+      plainPush(title, items && !(extra && extra.pinned) ? items.filter(ok) : items, kind, extra);
     };
+  }
+  if (tab === 'home') {
     push('My List', favVod, 'poster', { pinned: true });
     push('Favorite Channels', favLive, 'live');
     const sea = seasonalRow(L);
@@ -310,7 +330,7 @@ function buildRows(tab) {
     if (picks[3]) push(picks[3].title, picks[3].items, 'poster', { id: picks[3].id, pool: picks[3].pool });
     // movie and series genres side by side, then live channel groups
     const a = genreRows('movie', 'Movies'), b = genreRows('series', 'Series'), c = genreRows('live', '');
-    const keep = r => !off[r.title.replace(/ (Movies|Series)$/, '')] && !(sea && /^Holiday /.test(r.title) && sea.items.length >= 6);
+    const keep = r => genreOn(r) && !(sea && /^Holiday /.test(r.title) && sea.items.length >= 6);
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
       if (a[i] && keep(a[i])) push(a[i].title, a[i].items, a[i].kind, { pool: a[i].pool });
       if (b[i] && keep(b[i])) push(b[i].title, b[i].items, b[i].kind, { pool: b[i].pool });
@@ -323,12 +343,12 @@ function buildRows(tab) {
     push('My List', favVod.filter(i => i.type === 'movie'), 'poster', { pinned: true });
     push('New Movies', newest(L.movies, 200), 'poster');
     push('Top Rated', rotatedTop(L.movies), 'poster', { pool: topRated(L.movies, 150) });
-    genreRows('movie').forEach(r => rows.push(r));
+    genreRows('movie').filter(genreOn).forEach(r => rows.push(r));
   } else if (tab === 'series') {
     push('My List', favVod.filter(i => i.type === 'series'), 'poster', { pinned: true });
     push('New Series', newest(L.series, 200), 'poster');
     push('Top Rated', rotatedTop(L.series), 'poster', { pool: topRated(L.series, 150) });
-    genreRows('series').forEach(r => rows.push(r));
+    genreRows('series').filter(genreOn).forEach(r => rows.push(r));
   } else if (tab === 'adult') {
     (L.adultRows || []).forEach(r => push(r.name, r.items, r.type === 'live' ? 'live' : 'poster'));
   } else if (tab === 'mylist') {
@@ -968,7 +988,7 @@ export function openSettings() {
   row('Adult (18+) section', adultLbl(), r => openAdultSettings(() => { r.querySelector('.v').textContent = adultLbl(); }));
   const catN = App.hidden.cats.length;
   const hgN = homeHiddenGenres().length;
-  row('Genres on Home', hgN ? hgN + ' hidden from Home' : 'All shown', r => openHomeGenres(n => { r.querySelector('.v').textContent = n ? n + ' hidden from Home' : 'All shown'; }));
+  row('Genres', hgN ? hgN + ' switched off' : 'All shown', r => openHomeGenres(n => { r.querySelector('.v').textContent = n ? n + ' switched off' : 'All shown'; }));
   const hidN = (App.hidden.items || []).length;
   row('Hidden titles', hidN ? hidN + ' hidden' : 'None', r => openHiddenTitles(n => { r.querySelector('.v').textContent = n ? n + ' hidden' : 'None'; }));
   row('Hide categories', catN ? catN + ' hidden' : 'All shown', r => openCategories(n => { r.querySelector('.v').textContent = n ? n + ' hidden' : 'All shown'; }));
@@ -983,7 +1003,9 @@ export function openSettings() {
   row('Reset row order', 'Put Home, Movies, Series and Live TV rows back in their usual order', () => { Store.set('rowOrder', {}); App.dirty = true; toast('Row order reset'); });
   row('Clear watch progress', 'Where you stopped in movies and episodes', () => { User.clearHistory(); App.dirty = true; toast('Watch progress cleared'); });
   row('Clear My List', User.favs.length + ' saved', r => { User.clearFavs(); App.dirty = true; r.querySelector('.v').textContent = '0 saved'; toast('My List cleared'); });
-  list.appendChild(h('div', { class: 'set-foot' }, 'PBTV 1.0  ·  Hold OK (or the red button) on any title to add it to My List. Hover and click the eye icon (or the yellow button) to hide it.'));
+  list.appendChild(h('div', { class: 'set-foot' }, appVersionText() + '  \u00b7  ' + (window.PBTVNative
+    ? 'Press Menu (\u2630) on any title to add it to My List or hide it. Hold OK also adds to My List.'
+    : 'Hold OK (or the red button) on any title to add it to My List. Hover and click the eye icon (or the yellow button) to hide it.')));
   el.appendChild(list);
   Nav.pushLayer(el);
 }
@@ -1086,7 +1108,16 @@ function filterScreen(title, sub, done) {
   el.appendChild(list);
   let changed = false;
   el._changed = () => { changed = true; };
-  el._onClose = () => { if (changed) App.applyFilters(); if (done) done(); };
+  el._onClose = () => {
+    if (!changed) { if (done) done(); return; }
+    // re-sorting the library takes a moment on a Fire Stick: show it's working and let the screen draw first
+    Loading.show('Updating\u2026');
+    setTimeout(() => {
+      try { App.applyFilters(); } catch (e) { toast('Couldn\u2019t update the library. It will be fixed next time PBTV starts.'); }
+      Loading.hide();
+      if (done) done();
+    }, 60);
+  };
   return { el: el, list: list };
 }
 
@@ -1171,9 +1202,22 @@ export function openHiddenTitles(onDone) {
 /* =========================================================== PIN pad & 18+ settings */
 
 // openPin({mode: 'verify' | 'create', title, sub, onOk})
+// "PBTV 1.0.15 (Fire TV)" in the app, "PBTV browser version, updated 2026-12-10" on a computer
+function appVersionText() {
+  const built = typeof __PBTV_BUILT__ !== 'undefined' ? __PBTV_BUILT__ : '';
+  try {
+    if (window.PBTVNative && window.PBTVNative.appVersion) return 'PBTV ' + window.PBTVNative.appVersion() + ' (Fire TV / Android)';
+  } catch (e) { }
+  if (/Web0S|webOS/i.test(navigator.userAgent)) return 'PBTV for LG' + (built ? ', updated ' + built : '');
+  return 'PBTV browser version' + (built ? ', updated ' + built : '');
+}
+
 // Menu (three lines) on a title: a small pop-up with My List and Hide
-export function openCardMenu(item) {
-  const el = h('div', { class: 'screen card-menu' });
+// small pop-up right beside the title you're on (Menu button, or hold OK): My List / Hide.
+// The page stays where it is underneath.
+export function openCardMenu(item, anchor) {
+  anchor = anchor || Nav.cur;
+  const el = h('div', { class: 'screen card-menu', 'data-overlay': '' });
   const box = h('div', { class: 'cm-box', 'data-group': '' });
   const inList = User.isFav(User.listKeyOf ? User.listKeyOf(item) : item.key) || User.isFav(item.key);
   const btn = (label, fn) => {
@@ -1188,6 +1232,26 @@ export function openCardMenu(item) {
   btn('Cancel', null);
   el.appendChild(box);
   Nav.pushLayer(el, first || box.querySelector('.cm-btn'));
+  placeBeside(box, anchor, el);
+}
+
+function placeBeside(box, anchor, layer) {
+  try {
+    if (!anchor || !anchor.getBoundingClientRect) return;
+    const stage = layer.parentNode.getBoundingClientRect();
+    const sc = getScale();
+    const a = anchor.getBoundingClientRect();
+    const W = 1920, H = 1080, bw = box.offsetWidth, bh = box.offsetHeight, gap = 24;
+    const left = (a.left - stage.left) / sc, right = (a.right - stage.left) / sc;
+    const top = (a.top - stage.top) / sc;
+    let x = right + gap;
+    if (x + bw > W - 30) x = left - gap - bw;     // no room on the right: open on the left
+    if (x < 30) x = Math.max(30, Math.min(W - bw - 30, left));
+    const y = Math.max(30, Math.min(H - bh - 30, top));
+    box.classList.add('beside');
+    box.style.left = Math.round(x) + 'px';
+    box.style.top = Math.round(y) + 'px';
+  } catch (e) { }
 }
 
 export function openPin(opts) {
@@ -1260,11 +1324,20 @@ export function openAdultSettings(onDone) {
 
 export function openHomeGenres(onDone) {
   const H = App.hidden;
-  const S = filterScreen('Genres on Home', 'Switch off genres you don\u2019t want on the Home page. They stay available in the Movies and Series tabs.',
+  const S = filterScreen('Genres', 'Switch off genres you don\u2019t want to see. They disappear from Home, Movies and Series.',
     () => onDone && onDone(homeHiddenGenres().length));
   let first = null;
+  const byCat = genresFromHiddenCats();
   VOD_ORDER.forEach(g => {
     const n = ((App.lib.genres.movie || []).concat(App.lib.genres.series || [])).filter(x => x.name === g).reduce((a, x) => a + x.items.length, 0);
+    if (byCat[g]) {
+      const r = toggleRow(g, 'Off because its category is hidden (Settings \u2192 Hide categories)', false, () => {});
+      r.classList.add('locked');
+      r._activate = () => toast('Show its category again in Settings \u2192 Hide categories');
+      if (!first) first = r;
+      S.list.appendChild(r);
+      return;
+    }
     const r = toggleRow(g, n ? n + ' titles' : 'none found', homeHiddenGenres().indexOf(g) < 0, on => {
       H.homeGenres = homeHiddenGenres().filter(x => x !== g);
       if (!on) H.homeGenres.push(g);

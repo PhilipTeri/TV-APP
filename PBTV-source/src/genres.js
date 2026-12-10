@@ -76,3 +76,21 @@ export function topRated(items, n) {
   if (r.length < 10) return [];
   return r.sort((a, b) => (+b.rating) - (+a.rating) || (b.added || 0) - (a.added || 0)).slice(0, n);
 }
+
+// A provider category that is really just one genre ("EN | Horror", "Anime Series", "Kids Movies"):
+// returns that PBTV genre, so hiding the category also takes the genre's row away.
+// Brand categories ("Marvel", "Netflix") are not treated as a genre.
+export function genreOfCategory(name) {
+  const s = String(name || '').toLowerCase()
+    .replace(/[\[(|][^\])|]*[\])|]/g, ' ')
+    .replace(/^\s*[a-z]{2,3}\s*[|:]\s*/, ' ')
+    .replace(/\b(movies?|series|films?|tv|shows?|4k|uhd|hd|fhd|vod|new|top|best|en|us|uk|ca|english)\b/g, ' ')
+    .replace(/[^a-z&\- ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!s || s.length > 24) return '';
+  for (let i = 0; i < VOD.length; i++) {
+    const g = VOD[i][0];
+    const stem = g.toLowerCase().split(/[^a-z]/)[0].slice(0, 5);
+    if (VOD[i][1].test(s) && s.replace(/[^a-z]/g, '').indexOf(stem) >= 0) return g;
+  }
+  return '';
+}

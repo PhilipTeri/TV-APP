@@ -63,7 +63,12 @@ App.hideQuick = item => {
 
 App.applyFilters = () => {
   Store.set('hidden', App.hidden);
-  App.lib = buildLibrary(App.raw, App.hidden);
+  const t = Date.now();
+  const old = App.lib;
+  App.lib = null; // let the old copy be freed while the new one is built (less memory on a Fire Stick)
+  try { App.lib = buildLibrary(App.raw, App.hidden); }
+  catch (e) { App.lib = old; console.log('[PBTV] library rebuild failed: ' + (e && e.message)); throw e; }
+  console.log('[PBTV] library rebuilt in ' + (Date.now() - t) + ' ms');
   App.dirty = true;
 };
 
@@ -252,6 +257,17 @@ window.IPTVdebug = {
   }
 };
 
+// safety net: if something breaks while PBTV is starting, show a way out instead of a black screen
+window.addEventListener('error', e => {
+  if (document.querySelector('.screen') || document.getElementById('pbtv-crash')) return;
+  const d = document.createElement('div');
+  d.id = 'pbtv-crash';
+  d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;background:#07070b;color:#fff;font:28px sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;z-index:99999';
+  d.innerHTML = 'Something went wrong while starting PBTV.<br><br>Press OK to try again.';
+  document.body.appendChild(d);
+  document.addEventListener('keydown', ev => { if (ev.keyCode === 13) location.reload(); });
+});
+
 function boot() {
   // TV app (Fire TV / Android TV): lighter visual effects so scrolling stays smooth on a small TV chip
   if (window.PBTVNative || /PBTV-Android/.test(navigator.userAgent)) document.body.classList.add('tv-lite');
@@ -263,15 +279,29 @@ function boot() {
   bindInput();
   const src = Store.get('source', null);
   if (!src) { openSetup(true); return; }
-  IDB.get('lib').then(cached => {
+  // show something straight away instead of a black screen while the library loads
+  Loading.show('Loading your library\u2026');
+  const t0 = Date.now();
+  IDB.get('lib').then(cached => new Promise(res => setTimeout(() => res(cached), 30))).then(cached => {
     if (cached && cached.raw && cached.sig === sigOf(src) && Date.now() - cached.t < CACHE_MS) {
+      const t1 = Date.now();
+      console.log('[PBTV] library read from storage in ' + (t1 - t0) + ' ms');
       App.src = src;
       App.source = makeSource(src);
       App.raw = cached.raw;
+      const first = (cached.raw.movies || [])[0] || (cached.raw.live || [])[0];
+      const hadMemo = !first || !!first._c;
       App.lib = buildWithDefaults(cached.raw);
+      const t2 = Date.now();
+      console.log('[PBTV] library sorted in ' + (t2 - t1) + ' ms');
+      Loading.hide();
       showMain('home');
+      console.log('[PBTV] home shown in ' + (Date.now() - t2) + ' ms (total ' + (Date.now() - t0) + ' ms)');
+      // first start after this update: save the worked-out title details once, so later starts are quicker
+      if (!hadMemo) setTimeout(() => IDB.set('lib', { sig: cached.sig, t: cached.t, raw: cached.raw }), 20000);
       return;
     }
+    Loading.hide();
     App.src = src;
     App.connect(src).catch(e => openSetup(true, friendly(e)));
   });

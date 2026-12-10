@@ -440,6 +440,11 @@ body.osd-on .p-fs { pointer-events: auto; }
 .cm-title { font-size: 32px; font-weight: 700; color: #fff; margin-bottom: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cm-btn { display: block; padding: 20px 28px; margin-bottom: 14px; border-radius: 16px; font-size: 28px; font-weight: 600; color: #e6e6f0; background: rgba(255,255,255,.07); cursor: pointer; }
 .cm-btn.focused, .cm-btn:hover { background: #fff; color: #111; }
+/* beside the title instead of in the middle of the screen; the page stays visible */
+.card-menu { background: rgba(5,5,10,.25); z-index: 100; }
+.cm-box.beside { transform: none; width: 440px; padding: 26px 26px 14px; border-radius: 20px; border: 2px solid rgba(255,255,255,.14); }
+.cm-box.beside .cm-title { font-size: 26px; margin-bottom: 16px; }
+.cm-box.beside .cm-btn { padding: 16px 22px; font-size: 25px; margin-bottom: 12px; }
 
 /* ---- TV app (Fire TV / Android TV): lighter effects so scrolling stays smooth ---- */
 .tv-lite .spot-layer .blur, .tv-lite .d-bg .blur { display: none; }              /* no live blur */

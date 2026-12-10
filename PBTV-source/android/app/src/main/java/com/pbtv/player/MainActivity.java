@@ -34,6 +34,10 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
 
         WebView.setWebContentsDebuggingEnabled(true);
+        createWebView();
+    }
+
+    private void createWebView() {
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#07070b"));
         WebSettings s = web.getSettings();
@@ -51,7 +55,27 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setUserAgentString(s.getUserAgentString() + " PBTV-Android");
+        // PBTV's own messages ("[PBTV] library sorted in ...") and errors go to the Fire TV log,
+        // which "Collect PBTV log.bat" can save to the desktop
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                String msg = m.message();
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR)
+                    android.util.Log.e("PBTV", msg + " (" + m.sourceId() + ":" + m.lineNumber() + ")");
+                else if (msg != null && msg.startsWith("[PBTV]")) android.util.Log.w("PBTV", msg);
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
+            // the screen part crashed or Android closed it to free memory (common while a video plays):
+            // build a fresh one and reload PBTV instead of leaving a black screen
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                runOnUiThread(MainActivity.this::rebuildWebView);
+                return true;
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 // make sure PBTV fits itself to the TV once the page is ready
@@ -64,6 +88,18 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.requestFocus();
         web.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    private void rebuildWebView() {
+        try {
+            if (web != null) {
+                android.view.ViewGroup parent = (android.view.ViewGroup) web.getParent();
+                if (parent != null) parent.removeView(web);
+                web.destroy();
+            }
+        } catch (Exception ignored) { }
+        web = null;
+        createWebView();
     }
 
     /** Things the PBTV page can ask the app to do. */
@@ -120,6 +156,13 @@ public class MainActivity extends Activity {
             runOnUiThread(MainActivity.this::closeKeyboard);
         }
 
+        // e.g. "1.0.15", shown in PBTV's Settings
+        @JavascriptInterface
+        public String appVersion() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+            catch (Exception e) { return "?"; }
+        }
+
         @JavascriptInterface
         public void exit() {
             runOnUiThread(MainActivity.this::finish);
@@ -145,11 +188,29 @@ public class MainActivity extends Activity {
     }
 
     // ---- remote control: turn Fire TV / Android TV remote buttons into the keys PBTV understands ----
+    private boolean okHeld = false, okLong = false;
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = webKeyFor(e.getKeyCode());
         if (code == 0) return super.dispatchKeyEvent(e);
         if (code == 13 && System.currentTimeMillis() < ignoreOkUntil) return true;
+        if (code == 13) {
+            // OK is sent when it's let go, so holding it can mean something else:
+            // hold OK on a title = the little My List / Hide pop-up (same as the Menu button)
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                if (e.getRepeatCount() == 0) { okHeld = true; okLong = false; }
+                else if (okHeld && !okLong && e.getEventTime() - e.getDownTime() >= 550) {
+                    okLong = true;
+                    sendKey("keydown", 1082, false);
+                    sendKey("keyup", 1082, false);
+                }
+            } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                if (okHeld && !okLong) { sendKey("keydown", 13, false); sendKey("keyup", 13, false); }
+                okHeld = false; okLong = false;
+            }
+            return true;
+        }
         if (e.getAction() == KeyEvent.ACTION_DOWN) sendKey("keydown", code, e.getRepeatCount() > 0);
         else if (e.getAction() == KeyEvent.ACTION_UP) sendKey("keyup", code, false);
         return true;

@@ -153,13 +153,24 @@ export function hideItem(item) {
   App.hideQuick(item);
   toast('Hidden: ' + item.name, { label: 'Undo', fn: () => unhideItem(entry.key) });
 }
-export function unhideItem(key) {
+export function unhideItem(key, after) {
   App.hidden.items = (App.hidden.items || []).filter(x => x.key !== key);
-  App.applyFilters();
-  App.dirty = true;
-  const r = Nav.root();
-  if (r && r._onShow) r._onShow();
-  toast('Shown again');
+  // putting a title back means re-sorting the whole library, which takes a moment on a Fire Stick:
+  // show that it's working, and let the screen draw before starting
+  Loading.show('Updating\u2026');
+  setTimeout(() => {
+    try {
+      App.applyFilters();
+      App.dirty = true;
+      const r = Nav.root();
+      if (r && r._onShow) r._onShow();
+      toast('Shown again');
+    } catch (e) {
+      toast('Couldn\u2019t update the library. It will be fixed next time PBTV starts.');
+    }
+    Loading.hide();
+    if (after) after();
+  }, 60);
 }
 
 export function toggleFavFor(item) {

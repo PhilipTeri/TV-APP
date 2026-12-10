@@ -18,6 +18,9 @@ if not defined APK (
   pause & exit /b 1
 )
 
+echo Using: %APK%
+for %%A in ("%APK%") do echo Downloaded: %%~tA
+
 rem --- 2. get Google's small Android install tool (one time, about 10 MB) ---
 set "TOOLS=%LOCALAPPDATA%\PBTV\platform-tools"
 if not exist "%TOOLS%\adb.exe" (
@@ -60,5 +63,6 @@ echo Connected. Installing PBTV...
 if errorlevel 1 ( echo. & echo The install didn't finish - see the message above. & pause & exit /b 1 )
 "%ADB%" -s !TARGET! shell monkey -p com.pbtv.player -c android.intent.category.LAUNCHER 1 >nul 2>&1
 echo.
+for /f "tokens=*" %%v in ('"%ADB%" -s !TARGET! shell dumpsys package com.pbtv.player ^| find "versionName"') do echo Installed version: %%v
 echo Done! PBTV is installed and opening on the TV.
 pause

@@ -76,7 +76,14 @@ App.connect = function (src) {
 function scaleApp() {
   const app = document.getElementById('app');
   const de = document.documentElement;
-  const w = window.innerWidth || de.clientWidth, hh = window.innerHeight || de.clientHeight;
+  let w = window.innerWidth || de.clientWidth, hh = window.innerHeight || de.clientHeight;
+  // Fire TV / Android TV app: ask the app for the TV's real size (the web engine can report it wrong)
+  try {
+    if (window.PBTVNative && window.PBTVNative.screenWidth) {
+      const nw = +window.PBTVNative.screenWidth(), nh = +window.PBTVNative.screenHeight();
+      if (nw > 0 && nh > 0) { w = nw; hh = nh; }
+    }
+  } catch (e) { }
   // TV apps can report a zero-size screen for a moment while starting: wait and try again
   if (!w || !hh) { setTimeout(scaleApp, 100); return; }
   const s = Math.min(w / 1920, hh / 1080);

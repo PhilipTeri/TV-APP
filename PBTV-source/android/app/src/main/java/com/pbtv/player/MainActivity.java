@@ -35,6 +35,10 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);          // login, My List, settings
         s.setDatabaseEnabled(true);            // library cache
         s.setMediaPlaybackRequiresUserGesture(false);
+        s.setUseWideViewPort(true);           // follow the page's viewport setting
+        s.setLoadWithOverviewMode(true);
+        s.setTextZoom(100);                   // ignore the TV's text-size setting (PBTV sizes itself)
+        s.setSupportZoom(false);
         s.setAllowFileAccess(true);
         // the page is a local file; let it talk to your provider directly (no browser blocking)
         s.setAllowFileAccessFromFileURLs(true);
@@ -68,6 +72,19 @@ public class MainActivity extends Activity {
                 i.putExtra("live", live);
                 startActivityForResult(i, PLAY_REQUEST);
             });
+        }
+
+        // the TV's real size in web pixels, so PBTV can fit the screen exactly
+        @JavascriptInterface
+        public double screenWidth() {
+            float d = getResources().getDisplayMetrics().density;
+            return web.getWidth() > 0 ? web.getWidth() / d : getResources().getDisplayMetrics().widthPixels / d;
+        }
+
+        @JavascriptInterface
+        public double screenHeight() {
+            float d = getResources().getDisplayMetrics().density;
+            return web.getHeight() > 0 ? web.getHeight() / d : getResources().getDisplayMetrics().heightPixels / d;
         }
 
         @JavascriptInterface

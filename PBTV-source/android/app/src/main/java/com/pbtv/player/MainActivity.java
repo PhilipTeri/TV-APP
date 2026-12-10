@@ -41,7 +41,13 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         s.setUserAgentString(s.getUserAgentString() + " PBTV-Android");
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                // make sure PBTV fits itself to the TV once the page is ready
+                view.evaluateJavascript("window.dispatchEvent(new Event('resize'))", null);
+            }
+        });
         web.addJavascriptInterface(new Bridge(), "PBTVNative");
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);

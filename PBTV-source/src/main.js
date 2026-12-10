@@ -75,11 +75,15 @@ App.connect = function (src) {
 
 function scaleApp() {
   const app = document.getElementById('app');
-  const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) || 1;
+  const de = document.documentElement;
+  const w = window.innerWidth || de.clientWidth, hh = window.innerHeight || de.clientHeight;
+  // TV apps can report a zero-size screen for a moment while starting: wait and try again
+  if (!w || !hh) { setTimeout(scaleApp, 100); return; }
+  const s = Math.min(w / 1920, hh / 1080);
   SCALE.v = s;
   app.style.transform = 'scale(' + s + ')';
-  app.style.left = Math.round((window.innerWidth - 1920 * s) / 2) + 'px';
-  app.style.top = Math.round((window.innerHeight - 1080 * s) / 2) + 'px';
+  app.style.left = Math.round((w - 1920 * s) / 2) + 'px';
+  app.style.top = Math.round((hh - 1080 * s) / 2) + 'px';
 }
 
 function bindInput() {
@@ -190,6 +194,8 @@ function boot() {
   scaleApp();
   setupBackButton();
   window.addEventListener('resize', scaleApp);
+  // re-check shortly after start, in case the screen size settled late (Fire TV / Android TV)
+  setTimeout(scaleApp, 300); setTimeout(scaleApp, 1200);
   bindInput();
   const src = Store.get('source', null);
   if (!src) { openSetup(true); return; }

@@ -176,6 +176,12 @@ function renderNav() {
   nav.appendChild(h('div', { class: 'nav-spacer' }));
   const s = h('div', { class: 'nav-icon', 'data-f': '', html: ICON.search }); s._activate = () => openSearch(M.tab);
   const g = h('div', { class: 'nav-icon', 'data-f': '', html: ICON.gear }); g._activate = openSettings;
+  // watching the demo: an obvious way back to the sign-in screen
+  if (App.src && App.src.kind === 'demo') {
+    const si = h('div', { class: 'nav-item nav-signin', 'data-f': '' }, 'Sign in');
+    si._activate = () => openSetup(false);
+    nav.appendChild(si);
+  }
   nav.appendChild(s); nav.appendChild(g);
   if (CAN_FULLSCREEN) {
     const f = fsButton('nav-icon'); f.setAttribute('data-f', '');

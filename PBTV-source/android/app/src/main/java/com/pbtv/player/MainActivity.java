@@ -95,8 +95,14 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 web.requestFocus();
                 InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);
+                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);  // closed again by hideKeyboard() and onPause()
             });
+        }
+
+        // the text box was left: put the keyboard away
+        @JavascriptInterface
+        public void hideKeyboard() {
+            runOnUiThread(MainActivity.this::closeKeyboard);
         }
 
         @JavascriptInterface
@@ -171,6 +177,17 @@ public class MainActivity extends Activity {
             else b.append(c);
         }
         return b.append('\'').toString();
+    }
+
+    private void closeKeyboard() {
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null && web != null) imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
+    }
+
+    @Override
+    protected void onPause() {
+        closeKeyboard();   // never leave the keyboard on screen when PBTV is in the background
+        super.onPause();
     }
 
     @Override

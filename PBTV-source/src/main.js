@@ -101,6 +101,12 @@ function bindInput() {
       try { window.PBTVNative.showKeyboard(); } catch (err) { }
     }
   });
+  document.addEventListener('focusout', e => {
+    const t = e.target;
+    if (t && t.tagName === 'INPUT' && window.PBTVNative && window.PBTVNative.hideKeyboard) {
+      try { window.PBTVNative.hideKeyboard(); } catch (err) { }
+    }
+  });
   let enterTimer = null, enterHeld = false;
 
   document.addEventListener('keydown', e => {

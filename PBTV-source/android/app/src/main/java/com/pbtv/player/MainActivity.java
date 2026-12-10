@@ -1,0 +1,146 @@
+package com.pbtv.player;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+/**
+ * PBTV for Android TV / Fire TV.
+ * The screens are the same web pages as the browser version, shown full screen in a WebView.
+ * Videos are handed to the device's own player (PlayerActivity), which plays MKV, HEVC and Dolby audio.
+ */
+public class MainActivity extends Activity {
+    private static final int PLAY_REQUEST = 1;
+    private WebView web;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+
+        WebView.setWebContentsDebuggingEnabled(true);
+        web = new WebView(this);
+        web.setBackgroundColor(Color.parseColor("#07070b"));
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);          // login, My List, settings
+        s.setDatabaseEnabled(true);            // library cache
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setAllowFileAccess(true);
+        // the page is a local file; let it talk to your provider directly (no browser blocking)
+        s.setAllowFileAccessFromFileURLs(true);
+        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+        s.setUserAgentString(s.getUserAgentString() + " PBTV-Android");
+        web.setWebViewClient(new WebViewClient());
+        web.addJavascriptInterface(new Bridge(), "PBTVNative");
+        web.setFocusable(true);
+        web.setFocusableInTouchMode(true);
+        setContentView(web);
+        web.requestFocus();
+        web.loadUrl("file:///android_asset/www/index.html");
+    }
+
+    /** Things the PBTV page can ask the app to do. */
+    private class Bridge {
+        @JavascriptInterface
+        public void play(final String url, final String title, final double startMs, final boolean live) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(MainActivity.this, PlayerActivity.class);
+                i.putExtra("url", url);
+                i.putExtra("title", title);
+                i.putExtra("start", (long) startMs);
+                i.putExtra("live", live);
+                startActivityForResult(i, PLAY_REQUEST);
+            });
+        }
+
+        @JavascriptInterface
+        public void exit() {
+            runOnUiThread(MainActivity.this::finish);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PLAY_REQUEST) return;
+        long pos = 0, dur = 0;
+        boolean ended = false;
+        String action = "";
+        if (data != null) {
+            pos = data.getLongExtra("pos", 0);
+            dur = data.getLongExtra("dur", 0);
+            ended = data.getBooleanExtra("ended", false);
+            String a = data.getStringExtra("action");
+            if (a != null) action = a;
+        }
+        String js = "window.pbtvNativeDone && window.pbtvNativeDone(" + pos + "," + dur + "," + ended + "," + jsString(action) + ")";
+        web.evaluateJavascript(js, null);
+    }
+
+    // ---- remote control: turn Fire TV / Android TV remote buttons into the keys PBTV understands ----
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int code = webKeyFor(e.getKeyCode());
+        if (code == 0) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) sendKey("keydown", code, e.getRepeatCount() > 0);
+        else if (e.getAction() == KeyEvent.ACTION_UP) sendKey("keyup", code, false);
+        return true;
+    }
+
+    private static int webKeyFor(int k) {
+        switch (k) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 37;
+            case KeyEvent.KEYCODE_DPAD_UP: return 38;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 39;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 40;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER: return 13;
+            case KeyEvent.KEYCODE_BACK: return 461;            // Back
+            case KeyEvent.KEYCODE_MENU: return 403;            // Menu (three lines) = add to / remove from My List
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return 179;
+            case KeyEvent.KEYCODE_MEDIA_REWIND: return 33;     // jump up through long lists
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: return 34; // jump down through long lists
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+            case KeyEvent.KEYCODE_PAGE_UP: return 33;
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+            case KeyEvent.KEYCODE_PAGE_DOWN: return 34;
+            default: return 0;
+        }
+    }
+
+    private void sendKey(String type, int code, boolean repeat) {
+        String js = "(function(){var e=new KeyboardEvent('" + type + "',{bubbles:true,cancelable:true,repeat:" + repeat + "});"
+                + "Object.defineProperty(e,'keyCode',{get:function(){return " + code + "}});"
+                + "Object.defineProperty(e,'which',{get:function(){return " + code + "}});"
+                + "(document.activeElement||document.body||document).dispatchEvent(e);})()";
+        web.evaluateJavascript(js, null);
+    }
+
+    private static String jsString(String s) {
+        StringBuilder b = new StringBuilder("'");
+        for (char c : s.toCharArray()) {
+            if (c == '\\' || c == '\'') b.append('\\').append(c);
+            else if (c < 32) b.append(' ');
+            else b.append(c);
+        }
+        return b.append('\'').toString();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (web != null) web.destroy();
+        super.onDestroy();
+    }
+}

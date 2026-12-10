@@ -3,7 +3,7 @@ PBTV on a Mac
 
 Getting it: on GitHub, click the green "Code" button -> "Download ZIP", then
 double-click the zip in Downloads to unzip it. Keep the folders together: this
-Mac folder needs the "PBTV app files" folder next to it.
+Mac folder needs the "PBTV-source" folder next to it.
 
 1. In this Mac folder, right-click "Install PBTV Helper.command" -> Open
    (click Open again if macOS warns you). One-time setup so movies (MKV) and

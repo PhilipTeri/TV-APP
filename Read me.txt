@@ -12,6 +12,6 @@ MAC - open the "Mac" folder
   and follow "Read me (Mac).txt" in the Mac folder.
   Or: copy "PBTV for Mac.zip" to the Mac and unzip it there (not on Windows).
 
-PBTV app files
+PBTV-source
   The app itself, shared by everything above. Don't move or rename this folder:
   the helper starts from it when Windows starts.

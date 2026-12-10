@@ -1,6 +1,6 @@
 @echo off
-rem Opens PBTV in Microsoft Edge in its own window
+rem Opens PBTV in a normal Microsoft Edge tab
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
-set "PBTV=%ROOT%\PBTV app files\app\index.html"
+set "PBTV=%ROOT%\PBTV-source\app\index.html"
 set "PBTV=%PBTV:\=/%"
-start "" msedge --app="file:///%PBTV%" --start-maximized
+start "" msedge "file:///%PBTV%"

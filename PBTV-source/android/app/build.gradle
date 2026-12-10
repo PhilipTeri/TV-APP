@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.pbtv.player'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.pbtv.player'
+        minSdk 22          // Fire OS 6 and newer, Android TV 5.1 and newer
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // The same key every time, so a new version installs over the old one
+    // (keeps your login, My List and progress). Only used for installing it yourself.
+    signingConfigs {
+        pbtv {
+            storeFile file('pbtv.keystore')
+            storePassword 'pbtvpbtv'
+            keyAlias 'pbtv'
+            keyPassword 'pbtvpbtv'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.pbtv
+        }
+        debug {
+            signingConfig signingConfigs.pbtv
+        }
+    }
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// The app's screens are the same files as the browser version (PBTV-source/app)
+tasks.register('copyWeb', Copy) {
+    from("${rootDir}/../app") {
+        exclude 'appinfo.json', '*.png'
+    }
+    into "${projectDir}/src/main/assets/www"
+}
+preBuild.dependsOn copyWeb
+
+dependencies {
+    def media3 = '1.4.1'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+}

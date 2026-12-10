@@ -1,7 +1,7 @@
 @echo off
 title PBTV Helper setup
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
-cd /d "%ROOT%\PBTV app files\helper"
+cd /d "%ROOT%\PBTV-source\helper"
 
 rem --- 1. Node.js (one time) ---
 where node >nul 2>nul
@@ -31,7 +31,7 @@ if not exist "node_modules\ffmpeg-static\ffmpeg.exe" (
 
 rem --- 3. Start quietly with Windows (no window) ---
 set "VBS=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\PBTV Helper.vbs"
-> "%VBS%" echo CreateObject("WScript.Shell").Run """%NODE%"" ""%ROOT%\PBTV app files\helper\pbtv-helper.js""", 0, False
+> "%VBS%" echo CreateObject("WScript.Shell").Run """%NODE%"" ""%ROOT%\PBTV-source\helper\pbtv-helper.js""", 0, False
 
 rem --- 4. Start it now ---
 powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | Where-Object { $_.CommandLine -like '*pbtv-helper*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"

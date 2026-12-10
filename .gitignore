@@ -9,3 +9,11 @@ dist/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Android build files (made by the build)
+PBTV-source/android/.gradle/
+PBTV-source/android/build/
+PBTV-source/android/app/build/
+PBTV-source/android/app/src/main/assets/www/
+PBTV-source/android/local.properties
+*.apk

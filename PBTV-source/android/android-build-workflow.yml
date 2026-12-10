@@ -1,0 +1,37 @@
+# Builds the PBTV app for Fire TV / Android TV whenever PBTV-source changes.
+# Download it from the "Actions" tab on GitHub: open the latest run, then "PBTV-android" under Artifacts.
+name: Build PBTV for Fire TV / Android
+
+on:
+  push:
+    paths:
+      - 'PBTV-source/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build the app
+        working-directory: PBTV-source/android
+        run: gradle assembleRelease --no-daemon
+
+      - name: Name it PBTV.apk
+        run: cp PBTV-source/android/app/build/outputs/apk/release/app-release.apk PBTV.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PBTV-android
+          path: PBTV.apk

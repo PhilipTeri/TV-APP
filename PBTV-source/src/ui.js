@@ -68,7 +68,7 @@ export function art(src, cls, fallbackText, bg) {
   const wrap = h('div', { class: 'art' + (cls ? ' ' + cls : ''), style: bg ? { background: bg } : null });
   wrap.appendChild(h('div', { class: 'fb' }, fallbackText || ''));
   if (src) {
-    const im = h('img', { alt: '', loading: 'lazy' });
+    const im = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
     im.onload = () => wrap.classList.add('loaded');
     im.onerror = () => { if (im.parentNode) im.parentNode.removeChild(im); };
     im.src = src;

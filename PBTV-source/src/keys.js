@@ -17,6 +17,7 @@ export function keyName(e) {
     case 33: return 'chup';
     case 34: return 'chdown';
     case 403: return 'red';
+    case 1082: return 'menu';   // Fire TV / Android TV Menu (three lines) button
     case 404: return 'green';
     case 405: return 'yellow';
     case 406: return 'blue';

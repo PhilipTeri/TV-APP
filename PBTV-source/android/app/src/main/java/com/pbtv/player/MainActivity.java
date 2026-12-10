@@ -165,7 +165,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER: return 13;
             case KeyEvent.KEYCODE_BACK: return 461;            // Back
-            case KeyEvent.KEYCODE_MENU: return 403;            // Menu (three lines) = add to / remove from My List
+            case KeyEvent.KEYCODE_MENU: return 1082;           // Menu (three lines) = pop-up with My List / Hide
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: return 179;
             case KeyEvent.KEYCODE_MEDIA_REWIND: return 33;     // jump up through long lists
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: return 34; // jump down through long lists

@@ -6,7 +6,7 @@ import { Nav } from './nav.js';
 import { keyName } from './keys.js';
 import { SCALE, friendly, h } from './util.js';
 import { Loading, toggleFavFor, toast, ICON, hideItem } from './ui.js';
-import { showMain, openSetup, goBack } from './views.js';
+import { showMain, openSetup, goBack, openCardMenu } from './views.js';
 
 const CACHE_MS = 12 * 3600 * 1000; // re-download the library at most twice a day
 
@@ -182,6 +182,7 @@ function bindInput() {
       // CH+/CH- (Page Up/Down on a keyboard): jump through long lists
       case 'chup': case 'chdown': for (let i = 0; i < 8; i++) if (!Nav.move(k === 'chup' ? 'up' : 'down')) break; break;
       case 'red': if (Nav.cur && Nav.cur._item) toggleFavFor(Nav.cur._item); break;
+      case 'menu': if (Nav.cur && Nav.cur._item && !(Nav.root() && Nav.root().classList.contains('card-menu'))) openCardMenu(Nav.cur._item); break;
       case 'yellow': if (Nav.cur && Nav.cur._item) hideItem(Nav.cur._item); break;
     }
   });
@@ -252,6 +253,8 @@ window.IPTVdebug = {
 };
 
 function boot() {
+  // TV app (Fire TV / Android TV): lighter visual effects so scrolling stays smooth on a small TV chip
+  if (window.PBTVNative || /PBTV-Android/.test(navigator.userAgent)) document.body.classList.add('tv-lite');
   scaleApp();
   setupBackButton();
   window.addEventListener('resize', scaleApp);

@@ -432,3 +432,27 @@ body.osd-on .p-fs { pointer-events: auto; }
 
 /* "Sign in" button in the top bar while watching the demo */
 .nav-signin { background: #8f80ff; color: #fff; margin-right: 18px; }
+
+/* Menu-button pop-up (My List / Hide) */
+.card-menu { background: rgba(5,5,10,.72); }
+.cm-box { position: absolute; left: 50%; top: 50%; width: 620px; transform: translate(-50%, -50%); padding: 40px 44px 30px; border-radius: 26px;
+  background: #15141f; box-shadow: 0 30px 80px rgba(0,0,0,.7); }
+.cm-title { font-size: 32px; font-weight: 700; color: #fff; margin-bottom: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm-btn { display: block; padding: 20px 28px; margin-bottom: 14px; border-radius: 16px; font-size: 28px; font-weight: 600; color: #e6e6f0; background: rgba(255,255,255,.07); cursor: pointer; }
+.cm-btn.focused, .cm-btn:hover { background: #fff; color: #111; }
+
+/* ---- TV app (Fire TV / Android TV): lighter effects so scrolling stays smooth ---- */
+.tv-lite .spot-layer .blur, .tv-lite .d-bg .blur { display: none; }              /* no live blur */
+.tv-lite .spot-layer { transition: opacity .3s ease; }
+.tv-lite .spot-layer .wide { -webkit-mask-image: none; mask-image: none; }       /* fade drawn once by an overlay instead */
+.tv-lite .spot::after { content: ''; position: absolute; right: 0; top: 0; width: 520px; height: 100%; pointer-events: none;
+  background: linear-gradient(to right, rgba(7,7,11,0), #07070b 80%); }
+.tv-lite .spot-layer .poster, .tv-lite .logo-panel, .tv-lite .d-bg .poster { box-shadow: none; }
+.tv-lite .row .track { -webkit-mask-image: none; mask-image: none; will-change: scroll-position; }
+.tv-lite .row::before, .tv-lite .row::after { content: ''; position: absolute; top: 40px; bottom: 0; z-index: 4; background: #07070b; pointer-events: none; }
+.tv-lite .row::before { left: 0; width: 74px; }
+.tv-lite .row::after { right: 0; width: 74px; }
+.tv-lite .card { transition: transform .14s ease-out; }
+.tv-lite .card.focused { transform: scale(1.06); box-shadow: 0 0 0 4px #fff; }
+.tv-lite .c-ep.focused .ep-art { box-shadow: 0 0 0 4px #fff; }
+.tv-lite .toast, .tv-lite .cm-box { box-shadow: none; }

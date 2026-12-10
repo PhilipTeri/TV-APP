@@ -446,7 +446,12 @@ function appendRows(n) {
   M.rendered = end;
 }
 
-const spotSoon = debounce(it => { if (M) M.spot.set(it); }, 160);
+// the banner waits until you pause on a card (longer on TVs, so moving along a row stays smooth)
+let spotT = null;
+const spotSoon = it => {
+  clearTimeout(spotT);
+  spotT = setTimeout(() => { if (M) M.spot.set(it); }, document.body.classList.contains('tv-lite') ? 380 : 160);
+};
 function onMainFocus(it, el, ctx) {
   if (ctx.ri >= M.rendered - 3) appendRows(6);
   if (M.quiet) return; // focus set by PBTV itself, not you browsing
@@ -1166,6 +1171,25 @@ export function openHiddenTitles(onDone) {
 /* =========================================================== PIN pad & 18+ settings */
 
 // openPin({mode: 'verify' | 'create', title, sub, onOk})
+// Menu (three lines) on a title: a small pop-up with My List and Hide
+export function openCardMenu(item) {
+  const el = h('div', { class: 'screen card-menu' });
+  const box = h('div', { class: 'cm-box', 'data-group': '' });
+  const inList = User.isFav(User.listKeyOf ? User.listKeyOf(item) : item.key) || User.isFav(item.key);
+  const btn = (label, fn) => {
+    const b = h('div', { class: 'cm-btn', 'data-f': '' }, label);
+    b._activate = () => { Nav.popLayer(); if (fn) setTimeout(fn, 0); };
+    box.appendChild(b);
+    return b;
+  };
+  box.appendChild(h('div', { class: 'cm-title' }, item.name || ''));
+  const first = item.type === 'episode' ? null : btn(inList ? 'Remove from My List' : 'Add to My List', () => toggleFavFor(item));
+  if (item.type !== 'episode') btn('Hide this', () => hideItem(item));
+  btn('Cancel', null);
+  el.appendChild(box);
+  Nav.pushLayer(el, first || box.querySelector('.cm-btn'));
+}
+
 export function openPin(opts) {
   const el = h('div', { class: 'screen settings pin-screen' });
   let pin = '', first = null;

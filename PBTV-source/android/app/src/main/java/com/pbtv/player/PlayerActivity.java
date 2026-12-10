@@ -21,6 +21,9 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Format;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
@@ -41,6 +44,8 @@ public class PlayerActivity extends Activity {
     private boolean live;
     private boolean done;
     private TextView titleView;
+    private String titleText = "";
+    private android.content.SharedPreferences prefs;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -75,6 +80,10 @@ public class PlayerActivity extends Activity {
         view.setShowNextButton(false);
         view.setShowPreviousButton(false);
         view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+        if (view.getSubtitleView() != null) {
+            view.getSubtitleView().setApplyEmbeddedStyles(false);   // readable white text with a shadow, whatever the file says
+            view.getSubtitleView().setFractionalTextSize(0.055f);
+        }
         if (live) view.setUseController(false);   // live TV: never show controls
         view.hideController();
 
@@ -118,9 +127,21 @@ public class PlayerActivity extends Activity {
                 finishWith(false, "error:" + msg);
             }
         });
+        // prefer English sound (then the TV's own language) when a file has several audio tracks
+        String deviceLang = java.util.Locale.getDefault().getLanguage();
+        // subtitles: off unless you turned them on last time (then the same language is picked again)
+        prefs = getSharedPreferences("pbtv", MODE_PRIVATE);
+        String subLang = prefs.getString("subs", "");
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setPreferredAudioLanguages("en", deviceLang)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subLang.isEmpty())
+                .setPreferredTextLanguage(subLang.isEmpty() ? null : subLang)
+                .setSelectUndeterminedTextLanguage(!subLang.isEmpty())
+                .build());
         player.setPlayWhenReady(true);
         player.prepare();
-        if (title != null && !title.isEmpty()) { titleView.setText(title); showTitle(); }
+        titleText = title == null ? "" : title;
+        if (!titleText.isEmpty()) { titleView.setText(titleText); showTitle(); }
         else titleView.setVisibility(View.GONE);
     }
 
@@ -148,7 +169,7 @@ public class PlayerActivity extends Activity {
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
                 if (down && e.getRepeatCount() == 0) {
-                    if (live && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { showTitle(); return true; } // live: OK shows the channel name
+                    if (live && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { titleView.setVisibility(View.VISIBLE); titleView.setText(titleText); showTitle(); return true; } // live: OK shows the channel name
                     player.setPlayWhenReady(!player.getPlayWhenReady());
                     view.showController();
                 }
@@ -163,9 +184,77 @@ public class PlayerActivity extends Activity {
                 if (live) return super.dispatchKeyEvent(e);
                 if (down) { player.seekForward(); view.showController(); }
                 return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_CAPTIONS:
+                // Up: subtitles off -> each available language -> off
+                if (down && e.getRepeatCount() == 0) nextSubtitles();
+                return true;
+            case KeyEvent.KEYCODE_MENU:
+                // Menu (three lines): switch to the next audio track (language)
+                if (down && e.getRepeatCount() == 0) nextAudioTrack();
+                return true;
             default:
                 return super.dispatchKeyEvent(e);
         }
+    }
+
+    private void nextAudioTrack() {
+        java.util.List<Tracks.Group> groups = new java.util.ArrayList<>();
+        int current = -1;
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO || !g.isSupported()) continue;
+            if (g.isSelected()) current = groups.size();
+            groups.add(g);
+        }
+        if (groups.size() < 2) { flash("Only one audio track"); return; }
+        int next = (current + 1) % groups.size();
+        Tracks.Group g = groups.get(next);
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), 0))
+                .build());
+        Format f = g.getTrackFormat(0);
+        String name = f.language != null ? new java.util.Locale(f.language).getDisplayLanguage() : "Track " + (next + 1);
+        if (f.label != null && !f.label.isEmpty()) name = f.label;
+        flash("Audio: " + name + "  (" + (next + 1) + " of " + groups.size() + ")");
+    }
+
+    private void nextSubtitles() {
+        java.util.List<Tracks.Group> groups = new java.util.ArrayList<>();
+        int current = -1;
+        boolean off = player.getTrackSelectionParameters().disabledTrackTypes.contains(C.TRACK_TYPE_TEXT);
+        for (Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_TEXT || !g.isSupported()) continue;
+            if (!off && g.isSelected()) current = groups.size();
+            groups.add(g);
+        }
+        if (groups.isEmpty()) { flash("No subtitles for this video"); return; }
+        int next = current + 1;                       // -1 (off) -> 0 ... last -> off
+        if (next >= groups.size()) {
+            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                    .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build());
+            prefs.edit().putString("subs", "").apply();
+            flash("Subtitles off");
+            return;
+        }
+        Tracks.Group g = groups.get(next);
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(new TrackSelectionOverride(g.getMediaTrackGroup(), 0))
+                .build());
+        Format f = g.getTrackFormat(0);
+        String lang = f.language == null ? "und" : f.language;
+        prefs.edit().putString("subs", lang).apply();   // remembered for the next video
+        String name = f.label != null && !f.label.isEmpty() ? f.label
+                : (f.language != null ? new java.util.Locale(f.language).getDisplayLanguage() : "Track " + (next + 1));
+        flash("Subtitles: " + name + "  (" + (next + 1) + " of " + groups.size() + ")");
+    }
+
+    private void flash(String text) {
+        titleView.setVisibility(View.VISIBLE);
+        titleView.setText(text);
+        showTitle();
     }
 
     // the name along the bottom: shown for 4 seconds, then fades away

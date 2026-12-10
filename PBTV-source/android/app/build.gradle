@@ -10,8 +10,8 @@ android {
         applicationId 'com.pbtv.player'
         minSdk 22          // Fire OS 6 and newer, Android TV 5.1 and newer
         targetSdk 34
-        versionCode 13
-        versionName '1.0.12'
+        versionCode 15
+        versionName '1.0.14'
     }
 
     // The same key every time, so a new version installs over the old one

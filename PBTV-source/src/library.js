@@ -74,8 +74,19 @@ function suffixTag(s) {
 }
 const DUB = { SWE: 'SE', NOR: 'NO', DAN: 'DK', FIN: 'FI', GER: 'DE', FRE: 'FR', FRA: 'FR', SPA: 'ES', ITA: 'IT', POL: 'PL', TUR: 'TR', ARA: 'AR', NL: 'NL' };
 export function dubTag(name) {
-  const m = /\b(swe|nor|dan|fin|ger|fre|fra|spa|ita|pol|tur|ara|nl)\s*-?\s*dub(bed)?\b/i.exec(String(name || ''));
-  return m ? DUB[m[1].toUpperCase()] : '';
+  const n = String(name || '');
+  const m = /\b(swe|nor|dan|fin|ger|fre|fra|spa|ita|pol|tur|ara|nl)\s*-?\s*dub(bed)?\b/i.exec(n);
+  if (m) return DUB[m[1].toUpperCase()];
+  // "FR DUB", "DUBBED FR", "[FR]", "(DE)" ... (English codes like US/UK are left alone)
+  const L2 = 'FR|DE|ES|IT|PT|NL|PL|TR|AR|RU|HI|SE|NO|DK|FI';
+  let r = new RegExp('\\b(' + L2 + ')\\s*-?\\s*dub(bed)?\\b', 'i').exec(n) || new RegExp('\\bdub(bed)?\\s*-?\\s*(' + L2 + ')\\b', 'i').exec(n);
+  if (r) return (r[1] && r[1].length === 2 ? r[1] : r[2]).toUpperCase();
+  r = new RegExp('[\\[(]\\s*(' + L2 + ')\\s*[\\])]').exec(n);   // bracketed code, capitals only
+  if (r) return r[1];
+  if (/\b(VFF|VFQ|VF|VOSTFR|TRUEFRENCH)\b/.test(n)) return 'FR';
+  if (/\b(LATINO|CASTELLANO)\b/i.test(n)) return 'ES';
+  if (/\b(DUBLADO|DUBLADA)\b/i.test(n)) return 'PT';
+  return '';
 }
 // ---- language from the words themselves (for Latin-alphabet languages like Portuguese) ----
 const WL = {
@@ -189,11 +200,11 @@ function groupVersions(list, prefer4k) {
     const sets = years.length > 1 ? years.map(y => byYear[y]) : [g]; // undated copies join a single dated group
     sets.forEach(set => {
       if (set.length < 2) return;
-      set.forEach(it => { it._q = qualityOf(it.name); });
-      set.sort((a, b) => b._q - a._q);                  // best quality first
+      set.forEach(it => { it._q = qualityOf(it.name); it._en = !it._lang || it._lang === '_' || ENGLISH.indexOf(it._lang) >= 0 ? 1 : 0; });
+      set.sort((a, b) => (b._en - a._en) || (b._q - a._q)); // English copies first, then best quality
       let main = set[0];
-      if (!prefer4k) for (let i = 0; i < set.length; i++) if (set[i]._q < 4) { main = set[i]; break; }
-      if (main._qcat && !prefer4k) for (let i = 0; i < set.length; i++) if (!set[i]._qcat) { main = set[i]; break; }
+      if (!prefer4k) for (let i = 0; i < set.length; i++) if (set[i]._q < 4 && set[i]._en >= main._en) { main = set[i]; break; }
+      if (main._qcat && !prefer4k) for (let i = 0; i < set.length; i++) if (!set[i]._qcat && set[i]._en >= main._en) { main = set[i]; break; }
       main.versions = set;
       set.forEach(it => { if (it !== main) { it._hide = true; it._dupOf = main; } });
       // the main entry borrows missing artwork / info from its versions
@@ -360,6 +371,7 @@ export function buildLibrary(raw, hidden) {
         const tally = lib.tags[tag] || (lib.tags[tag] = { live: 0, movie: 0, series: 0 });
         tally[type]++;
         it.catName = c.name;
+        it._lang = tag;
         const blocked = c.langOff || !!hCats[c.key] || !!hTags[tag] ||
           !!hItems[it.key] || (type !== 'live' && !!hTitles[it.type + '|' + titleKey(it.name)]);
         const isDoc = DOCUMENTARY.test(String(it.genre || '') + ' ' + it.name);

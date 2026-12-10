@@ -8,7 +8,11 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.text.InputType;
+import android.app.AlertDialog;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -89,7 +93,14 @@ public class MainActivity extends Activity {
             return web.getHeight() > 0 ? web.getHeight() / d : getResources().getDisplayMetrics().heightPixels / d;
         }
 
-        // a text box was selected: bring up the Fire TV / Android TV on-screen keyboard
+        // a text box was selected: ask for the text in a native Android typing box.
+        // Its keyboard opens and closes reliably, and phone typing (Fire TV app / QR code) works with it.
+        @JavascriptInterface
+        public void editText(final String id, final String label, final String value, final boolean password) {
+            runOnUiThread(() -> showTextDialog(id, label, value, password));
+        }
+
+        // (older way, kept for reference) bring up the on-screen keyboard over the web page
         @JavascriptInterface
         public void showKeyboard() {
             runOnUiThread(() -> {
@@ -181,6 +192,42 @@ public class MainActivity extends Activity {
             else b.append(c);
         }
         return b.append('\'').toString();
+    }
+
+    private void showTextDialog(final String id, String label, String value, boolean password) {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setText(value == null ? "" : value);
+        input.setSelection(input.getText().length());
+        input.setInputType(password
+                ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD)  // shown while typing, hidden in PBTV
+                : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI));
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        final AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(label == null || label.isEmpty() ? "Type" : label)
+                .setView(input)
+                .setPositiveButton("OK", (d, w) -> sendText(id, input.getText().toString(), true))
+                .setNegativeButton("Cancel", (d, w) -> sendText(id, null, false))
+                .setOnCancelListener(d -> sendText(id, null, false))
+                .create();
+        input.setOnEditorActionListener((v, actionId, ev) -> {
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_NEXT
+                    || (ev != null && ev.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                sendText(id, input.getText().toString(), true);
+                dialog.dismiss();
+                return true;
+            }
+            return false;
+        });
+        if (dialog.getWindow() != null) dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        dialog.show();
+        input.requestFocus();
+    }
+
+    private boolean textSent;
+    private void sendText(String id, String text, boolean ok) {
+        String js = "window.pbtvTextDone && window.pbtvTextDone(" + jsString(id) + "," + (ok ? jsString(text) : "null") + ")";
+        web.evaluateJavascript(js, null);
     }
 
     private void closeKeyboard() {

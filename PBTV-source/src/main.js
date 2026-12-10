@@ -98,13 +98,27 @@ function hideKeyboard() {
 }
 
 function bindInput() {
-  // Fire TV / Android TV app: open the on-screen keyboard whenever a text box is selected
+  // Fire TV / Android TV app: selecting a text box opens a native Android typing box
+  // (reliable keyboard, works with phone typing); the text is put back into PBTV's box.
+  let nid = 0;
   document.addEventListener('focusin', e => {
     const t = e.target;
-    if (t && t.tagName === 'INPUT' && window.PBTVNative && window.PBTVNative.showKeyboard) {
-      try { window.PBTVNative.showKeyboard(); } catch (err) { }
-    }
+    if (!t || t.tagName !== 'INPUT' || !window.PBTVNative || !window.PBTVNative.editText) return;
+    if (!t.dataset.nid) t.dataset.nid = 'f' + (++nid);
+    const lab = t.previousElementSibling && t.previousElementSibling.textContent ? t.previousElementSibling.textContent : (t.placeholder || '');
+    t.blur();
+    try { window.PBTVNative.editText(t.dataset.nid, lab, t.value || '', t.type === 'password'); } catch (err) { }
   });
+  window.pbtvTextDone = (id, text) => {
+    const t = document.querySelector('input[data-nid="' + id + '"]');
+    if (!t) return;
+    if (text != null) {
+      t.value = text;
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+      t.dispatchEvent(new Event('change', { bubbles: true }));
+      Nav.move('down'); // on to the next box (or the Connect button)
+    }
+  };
   // (the keyboard is put away only when you move off the box or press Back: see below.
   //  Not on every focus change, because opening the TV keyboard itself briefly takes focus.)
   let enterTimer = null, enterHeld = false;

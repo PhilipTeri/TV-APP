@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = webKeyFor(e.getKeyCode());
         if (code == 0) return super.dispatchKeyEvent(e);
+        if (code == 13 && System.currentTimeMillis() < ignoreOkUntil) return true;
         if (e.getAction() == KeyEvent.ACTION_DOWN) sendKey("keydown", code, e.getRepeatCount() > 0);
         else if (e.getAction() == KeyEvent.ACTION_UP) sendKey("keyup", code, false);
         return true;
@@ -224,8 +225,12 @@ public class MainActivity extends Activity {
         input.requestFocus();
     }
 
-    private boolean textSent;
+    // the keyboard's Next/Done press can arrive again as an OK press after the box closes:
+    // ignore OK for a moment so it doesn't open the next box by itself
+    private long ignoreOkUntil = 0;
+
     private void sendText(String id, String text, boolean ok) {
+        ignoreOkUntil = System.currentTimeMillis() + 700;
         String js = "window.pbtvTextDone && window.pbtvTextDone(" + jsString(id) + "," + (ok ? jsString(text) : "null") + ")";
         web.evaluateJavascript(js, null);
     }

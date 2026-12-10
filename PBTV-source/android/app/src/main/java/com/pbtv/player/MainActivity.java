@@ -94,8 +94,12 @@ public class MainActivity extends Activity {
         public void showKeyboard() {
             runOnUiThread(() -> {
                 web.requestFocus();
-                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null) imm.showSoftInput(web, InputMethodManager.SHOW_FORCED);  // closed again by hideKeyboard() and onPause()
+                // a normal (not forced) keyboard: Android closes it by itself when you leave PBTV.
+                // Short delay so the web page has finished selecting the text box first.
+                web.postDelayed(() -> {
+                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(web, 0);
+                }, 150);
             });
         }
 
@@ -182,6 +186,13 @@ public class MainActivity extends Activity {
     private void closeKeyboard() {
         InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
         if (imm != null && web != null) imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
+    }
+
+    // Home button pressed: close the keyboard while PBTV still owns the screen
+    @Override
+    protected void onUserLeaveHint() {
+        closeKeyboard();
+        super.onUserLeaveHint();
     }
 
     @Override

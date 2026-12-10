@@ -6,7 +6,14 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.WindowManager;
-import android.widget.Toast;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
@@ -33,6 +40,7 @@ public class PlayerActivity extends Activity {
     private PlayerView view;
     private boolean live;
     private boolean done;
+    private TextView titleView;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -61,14 +69,30 @@ public class PlayerActivity extends Activity {
         view = new PlayerView(this);
         view.setPlayer(player);
         view.setKeepScreenOn(true);
-        view.setControllerShowTimeoutMs(3500);
+        // no play/pause button or grey overlay when a video starts
+        view.setControllerAutoShow(false);
+        view.setControllerShowTimeoutMs(2500);
         view.setShowNextButton(false);
         view.setShowPreviousButton(false);
-        if (live) {
-            view.setShowFastForwardButton(false);
-            view.setShowRewindButton(false);
-        }
-        setContentView(view);
+        view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+        if (live) view.setUseController(false);   // live TV: never show controls
+        view.hideController();
+
+        // just the title along the bottom for a few seconds
+        FrameLayout root = new FrameLayout(this);
+        root.addView(view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        titleView = new TextView(this);
+        titleView.setTextColor(Color.WHITE);
+        titleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        titleView.setTypeface(Typeface.DEFAULT_BOLD);
+        titleView.setShadowLayer(8f, 0f, 2f, Color.BLACK);
+        titleView.setSingleLine(true);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
+        int m = (int) (32 * getResources().getDisplayMetrics().density);
+        lp.setMargins(m, 0, m, m);
+        root.addView(titleView, lp);
+        setContentView(root);
 
         MediaItem.Builder item = new MediaItem.Builder().setUri(Uri.parse(url));
         if (url.contains(".m3u8")) item.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -96,7 +120,8 @@ public class PlayerActivity extends Activity {
         });
         player.setPlayWhenReady(true);
         player.prepare();
-        if (title != null && !title.isEmpty()) Toast.makeText(this, title, Toast.LENGTH_SHORT).show();
+        if (title != null && !title.isEmpty()) { titleView.setText(title); showTitle(); }
+        else titleView.setVisibility(View.GONE);
     }
 
     @Override
@@ -122,7 +147,11 @@ public class PlayerActivity extends Activity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-                if (down && e.getRepeatCount() == 0) { player.setPlayWhenReady(!player.getPlayWhenReady()); view.showController(); }
+                if (down && e.getRepeatCount() == 0) {
+                    if (live && k != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { showTitle(); return true; } // live: OK shows the channel name
+                    player.setPlayWhenReady(!player.getPlayWhenReady());
+                    view.showController();
+                }
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_MEDIA_REWIND:
@@ -137,6 +166,13 @@ public class PlayerActivity extends Activity {
             default:
                 return super.dispatchKeyEvent(e);
         }
+    }
+
+    // the name along the bottom: shown for 4 seconds, then fades away
+    private void showTitle() {
+        titleView.animate().cancel();
+        titleView.setAlpha(1f);
+        titleView.animate().alpha(0f).setStartDelay(4000).setDuration(600).start();
     }
 
     private void finishWith(boolean ended, String action) {

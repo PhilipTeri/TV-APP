@@ -150,7 +150,7 @@ export function hideItem(item) {
     }
     if (next && next.hasAttribute('data-f')) Nav.focus(next);
   }
-  App.applyFilters();
+  App.hideQuick(item);
   toast('Hidden: ' + item.name, { label: 'Undo', fn: () => unhideItem(entry.key) });
 }
 export function unhideItem(key) {

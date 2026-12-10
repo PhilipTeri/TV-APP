@@ -36,6 +36,31 @@ function buildWithDefaults(raw) {
   return lib;
 }
 
+// Hiding one title: take it out of the library in place (instant), instead of rebuilding
+// everything (which takes seconds on a Fire Stick). The full rebuild happens next time PBTV starts.
+App.hideQuick = item => {
+  Store.set('hidden', App.hidden);
+  const key = item.key;
+  const seen = new Set();
+  const purge = v => {
+    if (!v || typeof v !== 'object' || seen.has(v)) return v;
+    seen.add(v);
+    if (Array.isArray(v)) {
+      for (let i = v.length - 1; i >= 0; i--) {
+        const el = v[i];
+        if (el && el.key === key) v.splice(i, 1);
+        else if (el && typeof el === 'object' && !el.key) purge(el);
+      }
+      return v;
+    }
+    if (v instanceof Map) { v.delete(key); return v; }
+    Object.keys(v).forEach(k => { const x = v[k]; if (x && typeof x === 'object' && !x.key) purge(x); });
+    return v;
+  };
+  purge(App.lib);
+  App.dirty = true;
+};
+
 App.applyFilters = () => {
   Store.set('hidden', App.hidden);
   App.lib = buildLibrary(App.raw, App.hidden);

@@ -130,7 +130,7 @@ export const Nav = {
     const r = cur.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const all = root.querySelectorAll('[data-f]');
-    const cands = [];
+    let cands = [];
     for (let i = 0; i < all.length; i++) {
       const el = all[i];
       if (el === cur || el.offsetParent === null) continue;
@@ -152,6 +152,15 @@ export const Nav = {
       const down = dir === 'down';
       let minGap = Infinity;
       const pool = [];
+      // stay inside the same scrolling list (e.g. search results) when it has something above/below,
+      // instead of jumping to a nearby keyboard key or button outside it
+      const box = cur.closest('[data-wheel]');
+      if (box) {
+        const inside = cands.filter(c => box.contains(c.el) && (down
+          ? (c.r.top + c.r.height / 2) > cy + 2 && c.r.top >= r.top + 2
+          : (c.r.top + c.r.height / 2) < cy - 2 && c.r.bottom <= r.bottom - 2));
+        if (inside.length) cands = inside;
+      }
       for (let i = 0; i < cands.length; i++) {
         const c = cands[i];
         const ccy = c.r.top + c.r.height / 2;

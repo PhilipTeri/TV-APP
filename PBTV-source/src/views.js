@@ -191,6 +191,15 @@ function renderNav() {
 }
 
 // "New": released this year or last year, most recently added first
+// The big lists behind Home's rows (newest, top rated, themes) are worked out once per library
+// and reused, so switching between Home, Movies and Series stays quick on a Fire Stick.
+const ROWCACHE = { lib: null, ver: -1, m: {} };
+function memoRows(key, fn) {
+  const ver = App.libVer || 0;
+  if (ROWCACHE.lib !== App.lib || ROWCACHE.ver !== ver) { ROWCACHE.lib = App.lib; ROWCACHE.ver = ver; ROWCACHE.m = {}; }
+  if (!(key in ROWCACHE.m)) ROWCACHE.m[key] = fn();
+  return ROWCACHE.m[key];
+}
 function newest(list, n) {
   const min = new Date().getFullYear() - 1;
   return list.filter(it => +yearOf(it) >= min)
@@ -269,7 +278,7 @@ function themeList(L) {
 }
 // picks a handful of themes for the current 4-hour window; the same theme never fills two slots
 function themedRows(L, n) {
-  const all = themeList(L);
+  const all = memoRows('themes', () => themeList(L));
   let a = (SESSION ^ Math.floor(Date.now() / THEME_MS)) >>> 0;
   const order = all.map((x, i) => ({ x: x, r: ((a = (Math.imul(a ^ (a >>> 15), 2246822519) + i) >>> 0) % 100000) }))
     .sort((p, q) => p.r - q.r).map(o => o.x);
@@ -293,7 +302,8 @@ function seasonalRow(L) {
   return null;
 }
 
-function rotatedTop(list) { const t = topRated(list, 150); return t.length ? shuffled(t, 'top' + list.length) : t; }
+function topCached(list) { return memoRows(list === App.lib.series ? 'topS' : 'topM', () => topRated(list, 150)); }
+function rotatedTop(list) { const t = topCached(list); return t.length ? shuffled(t, 'top' + list.length) : t; }
 
 function buildRows(tab) {
   const L = App.lib, rows = [];
@@ -320,13 +330,13 @@ function buildRows(tab) {
     const sea = seasonalRow(L);
     if (sea && sea.items.length >= 6) push(sea.title, shuffled(sea.items, 'season'), 'poster', { id: sea.id, pool: sea.items });
     const picks = themedRows(L, 4);
-    push('Just Added', justAdded(L), 'poster', { id: 'just-added' });
+    push('Just Added', memoRows('just', () => justAdded(L)), 'poster', { id: 'just-added' });
     if (picks[0]) push(picks[0].title, picks[0].items, 'poster', { id: picks[0].id, pool: picks[0].pool });
-    push('New Movies', newest(L.movies, 200), 'poster');
+    push('New Movies', memoRows('newM', () => newest(L.movies, 200)), 'poster');
     if (picks[1]) push(picks[1].title, picks[1].items, 'poster', { id: picks[1].id, pool: picks[1].pool });
-    push('New Series', newest(L.series, 200), 'poster');
+    push('New Series', memoRows('newS', () => newest(L.series, 200)), 'poster');
     if (picks[2]) push(picks[2].title, picks[2].items, 'poster', { id: picks[2].id, pool: picks[2].pool });
-    push('Top Rated Movies', rotatedTop(L.movies), 'poster', { pool: topRated(L.movies, 150) });
+    push('Top Rated Movies', rotatedTop(L.movies), 'poster', { pool: topCached(L.movies) });
     if (picks[3]) push(picks[3].title, picks[3].items, 'poster', { id: picks[3].id, pool: picks[3].pool });
     // movie and series genres side by side, then live channel groups
     const a = genreRows('movie', 'Movies'), b = genreRows('series', 'Series'), c = genreRows('live', '');
@@ -341,13 +351,13 @@ function buildRows(tab) {
     genreRows('live').forEach(r => rows.push(r));
   } else if (tab === 'movies') {
     push('My List', favVod.filter(i => i.type === 'movie'), 'poster', { pinned: true });
-    push('New Movies', newest(L.movies, 200), 'poster');
-    push('Top Rated', rotatedTop(L.movies), 'poster', { pool: topRated(L.movies, 150) });
+    push('New Movies', memoRows('newM', () => newest(L.movies, 200)), 'poster');
+    push('Top Rated', rotatedTop(L.movies), 'poster', { pool: topCached(L.movies) });
     genreRows('movie').filter(genreOn).forEach(r => rows.push(r));
   } else if (tab === 'series') {
     push('My List', favVod.filter(i => i.type === 'series'), 'poster', { pinned: true });
-    push('New Series', newest(L.series, 200), 'poster');
-    push('Top Rated', rotatedTop(L.series), 'poster', { pool: topRated(L.series, 150) });
+    push('New Series', memoRows('newS', () => newest(L.series, 200)), 'poster');
+    push('Top Rated', rotatedTop(L.series), 'poster', { pool: topCached(L.series) });
     genreRows('series').filter(genreOn).forEach(r => rows.push(r));
   } else if (tab === 'adult') {
     (L.adultRows || []).forEach(r => push(r.name, r.items, r.type === 'live' ? 'live' : 'poster'));
@@ -418,7 +428,8 @@ function renderTab(tab, keep) {
       ? 'Your list is empty. Hold OK on any movie, series or channel to add it here.'
       : 'Nothing to show. If you hid languages or categories, you can turn them back on in Settings.'));
   }
-  let need = 10, ri = -1;
+  // the TV app draws fewer rows up front (more appear as you scroll down) so switching tabs is quicker
+  let need = document.body.classList.contains('tv-lite') ? 5 : 10, ri = -1;
   if (restore && restore.title) {
     for (let i = 0; i < M.data.length; i++) if (M.data[i].title === restore.title) { ri = i; break; }
     if (ri >= 0) need = Math.max(need, ri + 3);

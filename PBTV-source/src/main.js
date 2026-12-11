@@ -58,6 +58,7 @@ App.hideQuick = item => {
     return v;
   };
   purge(App.lib);
+  App.libVer = (App.libVer || 0) + 1;
   App.dirty = true;
 };
 
